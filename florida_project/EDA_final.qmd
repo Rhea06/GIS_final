@@ -1,13 +1,41 @@
 
 ```{r}
+# loading files and packages 
 library(tidyverse) |> suppressPackageStartupMessages()
 library(sf) |> suppressPackageStartupMessages()
 library(mapview) |> suppressPackageStartupMessages()
 library(spatstat) |> suppressPackageStartupMessages()
-
+library(tigris)
 
 florida_providers_df <- read_csv("florida_providers.csv")
 maternal_deaths_df <- read_csv("Maternal_Deaths_2024.csv")
 population_df <- read_csv("population.csv")
+```
+
+
+Inital Maps 
+
+Count of reproductive care provioders by county in FL
+```{r}
+# counting number of provioders 
+counts_df <- florida_providers_df %>%
+  count(county, name = "n")
+
+
+# getting FL boundaries and saving as an sf object 
+fl_counties <- counties(state = "FL", cb = TRUE, class = "sf")
+fl_counties
+
+# joining counts to map shapes
+map_data <- fl_counties %>%
+  left_join(counts_df, by = c("NAME" = "county"))
+
+
+# plotting choropleth map
+ggplot(map_data) +
+  geom_sf(aes(fill = n), color = "white", linewidth = 0.2) +
+  scale_fill_viridis_c(option = "plasma", na.value = "grey90", name = "Count") +
+  theme_void() +
+  labs(title = "Provider Count by County")
 
 ```
