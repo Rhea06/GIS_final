@@ -1,0 +1,12 @@
+
+```{r}
+library(tidyverse) |> suppressPackageStartupMessages()
+library(sf) |> suppressPackageStartupMessages()
+library(mapview) |> suppressPackageStartupMessages()
+library(spatstat) |> suppressPackageStartupMessages()
+
+
+florida_providers_df <- read_csv("florida_providers.csv")
+florida_providers_df
+
+```
