@@ -1,10 +1,16 @@
+<<<<<<< HEAD
 # macOS & R temporary files
+=======
+>>>>>>> 030ad2770a0aed837c409120cc98ee01ce0c6c06
 .DS_Store
 .Rhistory
 .RData
 .Rproj.user/
+<<<<<<< HEAD
 
 # Data files
+=======
+>>>>>>> 030ad2770a0aed837c409120cc98ee01ce0c6c06
 *.csv
 *.xlsx
 *.xls
