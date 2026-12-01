@@ -1,4 +1,10 @@
 
+
+---
+title: "Florida Maternal Mortality Spatial Analysis"
+format: html
+---
+
 ```{r}
 # loading files and packages 
 library(tidyverse) |> suppressPackageStartupMessages()
@@ -17,9 +23,11 @@ population_df
 ```
 
 
+
 Inital Maps 
 
 Count of reproductive care providers by county in FL
+
 ```{r}
 # counting number of providers 
 counts_df <- florida_providers_df |>
@@ -55,12 +63,11 @@ counts_df
 
 # joining counts to map shapes
 map_data <- fl_counties |>
-  left_join(counts_df, by = c("NAME" = "county"))
-
+  left_join(maternal_deaths_df, by = c("NAME" = "County"))
 
 # plotting choropleth map
 ggplot(map_data) +
-  geom_sf(aes(fill = n), color = "white", linewidth = 0.2) +
+  geom_sf(aes(fill = Count), color = "white", linewidth = 0.2) +
   scale_fill_viridis_c(option = "plasma", na.value = "grey90", name = "Count") +
   theme_void() +
   labs(title = "Maternal Mortality Counts by County - 2024")
@@ -87,51 +94,48 @@ first order questions:
 Is there a relationship between proximity to a reproductive care facility and maternal mortality, controlling for population size?
 
 creating master_sf object 
-```{r}
-# 1. Make sure the county join key is standardized (e.g., clean title case) in EVERY df
-# Replace `county` with the actual county column name in each data frame
-provider_clean <- counts_df %>%
-  mutate(county = str_trim(str_to_title(county)))
 
-provider_clean <- provider_clean %>%
-rename(provider_count = n)
+
+
+```{r}
+
+fl_sf <- counties(state = "FL", cb = TRUE, class = "sf") %>%
+  transmute(
+    county = str_trim(str_to_title(NAME)),
+    GEOID,
+    geometry
+  )
+
+
+provider_clean <- florida_providers_df %>%
+  count(county, name = "provider_count") %>%
+  mutate(county = str_remove(str_trim(str_to_title(county)), " County$"))
+
 
 mortality_clean <- maternal_deaths_df %>%
-  mutate(county = str_trim(str_to_title(County))) %>%
-  select(County, Count) 
-mortality_clean <- mortality_clean %>%
-  rename(county = County)
+  transmute(
+    county = str_remove(str_trim(str_to_title(County)), " County$"),
+    Count = as.numeric(Count)
+  )
+
+
 pop_clean <- population_df %>%
-  mutate(county = str_trim(str_to_title(county))) %>%
-  select(county, population)
+  transmute(
+    county = str_remove(str_trim(str_to_title(county)), " County$"),
+    population = as.numeric(population)
+  )
 
-list(
-  fl_sf = names(fl_sf),
-  provider = names(provider_clean),
-  mortality = names(mortality_clean),
-  pop = names(pop_clean)
-)
-
-```
-
-
-```{r}
-# joining everything
-fl_sf <- counties(state = "FL", cb = TRUE, class = "sf") %>%
-  select(county = NAME, GEOID, geometry)
 
 master_sf <- fl_sf %>%
-  mutate(county = str_trim(str_to_title(county))) %>%
-  left_join(provider_clean %>% mutate(county = str_trim(str_to_title(county))), by = "county") %>%
-  left_join(mortality_clean %>% mutate(county = str_trim(str_to_title(county))), by = "county") %>%
-  left_join(pop_clean %>% mutate(county = str_trim(str_to_title(county))), by = "county") %>%
+  left_join(provider_clean, by = "county") %>%
+  left_join(mortality_clean, by = "county") %>%
+  left_join(pop_clean, by = "county") %>%
   mutate(
-    provider_count = replace_na(provider_count, 0),
-    Count = as.numeric(unlist(Count)),
-    population = as.numeric(unlist(population))
+    provider_count = replace_na(provider_count, 0)
   )
 
 master_sf
+
 ```
 
 spatial error models 
@@ -139,6 +143,8 @@ spatial error models
 - Is there a relationship between proximity to a reproductive care facility and maternal mortality, controlling for population size?
 
 ```{r}
+
+set.seed(1)
 
 # calcuating distance to provider county 
 
@@ -174,8 +180,9 @@ summary(sem_fit)
 
 ```
 
+Type: error 
 Coefficients: (asymptotic standard errors) 
-Estimate Std. Error z value  Pr(>|z|)
+ Estimate Std. Error z value  Pr(>|z|)
 (Intercept)     -4.9391489  0.9897043 -4.9905 6.021e-07
 dist_km         -0.0017112  0.0022654 -0.7554      0.45
 log(population)  0.4854926  0.0797455  6.0880 1.143e-09
