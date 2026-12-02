@@ -24,6 +24,11 @@ execute:
   message: false
 ---
 
+## Introduction 
+
+
+
+
 
 ```{r}
 # loading files and packages
@@ -41,21 +46,22 @@ library(plotly) |> suppressPackageStartupMessages()
 florida_providers_df <- read_csv("florida_providers.csv")
 maternal_deaths_df <- read_csv("Maternal_Deaths_2024.csv")
 population_df <- read_csv("population.csv")
+fl_counties <- counties(state = "FL", cb = TRUE, year = 2023)
 ```
 
 
 
-Inital Maps 
+## Inital Maps 
 
-Count of reproductive care providers by county in FL
+# Count of reproductive care providers by county in Florida
 
 ```{r}
 
 counts_df <- florida_providers_df |>
   count(county, name = "n")
 
-map_data <- fl_counties |>
-  left_join(counts_df, by = c("NAME" = "county"))
+# map_data <- fl_counties |>
+#   left_join(counts_df, by = c("NAME" = "county"))
 
 map_data <- fl_counties |>
   mutate(join_name = toupper(trimws(NAME))) |>
@@ -87,7 +93,7 @@ plot_ly(
 
 ```
 
-Maternal mortality count by county in FL - 2024
+# Maternal mortality count by county in Florida — 2024
 
 ```{r}
 # counting number of deaths  
@@ -130,7 +136,7 @@ plot_ly(
 
 
 
-Population by county FL
+# Population by county Florida
 
 
 ```{r}
@@ -165,13 +171,9 @@ ggplotly(p, tooltip = "text") |>
 
 ```
 
+Popluations in Florida cluster in the southern part of the peninsula, with the largest county by population size being Miami Dade, followed by Broward and Palm beach. As a result of this distinct clustering, the models will try to control for poluatio size by logging the variable. 
 
-first order questions: 
-
-Is there a relationship between proximity to a reproductive care facility and maternal mortality, controlling for population size?
-
-creating master_sf object 
-
+Creating master_sf object: 
 ```{r}
 
 fl_sf <- counties(state = "FL", cb = TRUE, class = "sf") |>
@@ -213,9 +215,13 @@ master_sf
 
 ```
 
-spatial error models 
+## First order questions: 
 
 - Is there a relationship between proximity to a reproductive care facility and maternal mortality, controlling for population size?
+
+- Is there a relationship between proximity to a reproductive care facility and maternal mortality, controlling for population size?
+
+## Spatial Error Models
 
 ```{r}
 
@@ -234,7 +240,7 @@ master_proj$dist_km <- as.numeric(
   st_distance(centroids, care_counties[nearest_idx, ], by_element = TRUE)
 ) / 1000
 
-# calculates the straight-line distance (in kilometers) from the center of each Florida county to the # center of the nearest county that has at least one reproductive care provider
+# calculates the straight-line distance (in kilometers) from the center of each Florida county to the center of the nearest county that has at least one reproductive care provider
 
 # dropping NAs 
 model_sf <- master_proj |>
@@ -245,7 +251,10 @@ nb <- poly2nb(model_sf, queen = TRUE)
 lw <- nb2listw(nb, style = "W", zero.policy = TRUE)
 ```
 
-1. Maternal mortality and distance to reproductive care facility, controlling for population size. 
+
+# Maternal mortality and straight-line distance (in kilometers) to the nearest county with a reproductive care facility, controlling for population size.
+
+
 ```{r}
 # fitting the Spatial Error Model (SEM)
 sem_fit <- errorsarlm(
@@ -266,13 +275,14 @@ Coefficients: (asymptotic standard errors)
 dist_km         -0.0017112  0.0022654 -0.7554      0.45
 log(population)  0.4854926  0.0797455  6.0880 1.143e-09
 
-Controlling for population size, distance to the nearest reproductive care facility (dist_km) does not have a statistically significant relationship with maternal mortality counts (p = 0.45).
+Controlling for population size, straight line distance to the nearest county with a reproductive care facility (dist_km) does not have a statistically significant relationship with maternal mortality counts (p = 0.45).
 
 
-2. Testing for counties that are >= 50 km away from the nearest reporductive care facility 
+Creating a SEM model that only includes counties that are greater than or equal to 50 km away from the nearest reporductive care facility.  
 
+
+Filtering for counties that are greater than or equal to 50 km from a facility 
 ```{r}
-
 model_50_sf <- master_proj |>
   filter(!is.na(Count), !is.na(population), !is.na(dist_km), dist_km >= 50)
 
@@ -291,12 +301,89 @@ ggplot() +
   scale_fill_viridis_c(option = "plasma", na.value = "grey80", name = "Deaths (2024)") +
   theme_void() +
   labs(
-    title = "Maternal Mortality Counts in Counties ≥ 50 km from Care",
-    subtitle = "Highlighted counties meet dist_km >= 50 (grey = < 100 km)"
+    title = "Maternal Mortality Counts in Counties ≥ 50 km from Care — 2024",
+    subtitle = "Highlighted counties meet dist_km >= 50 (grey = < 50 km)"
   )
 
 ```
 
+
+```{r}
+
+# Replace `County` below with your exact county name column if different (e.g., `county` or `NAME`)
+plot_ly() |>
+  # Base layer: all counties (< 50 km) in grey
+  add_sf(
+    data = master_proj,
+    color = I("grey85"),
+    stroke = I("white"),
+    span = I(0.3),
+    hoverinfo = "skip",
+    showlegend = FALSE
+  ) |>
+  # Highlighted layer: counties >= 50 km from care
+  add_sf(
+    data = model_50_sf,
+    split = ~County,
+    color = ~Count,
+    colors = "Plasma",
+    text = ~paste0(
+      "<b>", County, " County</b><br>",
+      "Maternal Deaths: ", ifelse(is.na(Count), "N/A", comma(Count)), "<br>",
+      "Distance to Care: ", round(dist_km, 1), " km"
+    ),
+    hoverinfo = "text",
+    hoveron = "fills",
+    stroke = I("black"),
+    span = I(0.5),
+    showlegend = FALSE
+  ) |>
+  colorbar(title = "Deaths (2024)") |>
+  layout(title = "Maternal Mortality Counts in Counties ≥ 50 km from Care — 2024")
+
+```
+# map_data <- fl_counties |>
+#   mutate(join_name = toupper(trimws(NAME))) |>
+#   left_join(
+#     maternal_deaths_df |>
+#       mutate(join_name = toupper(trimws(gsub(" County$", "", County, ignore.case = TRUE)))),
+#     by = "join_name"
+#   ) |>
+#   mutate(
+#     hover_label = paste0(
+#       "<b>", NAME, " County</b><br>",
+#       "Maternal Deaths: ", ifelse(is.na(Count), "N/A", comma(Count))
+#     )
+#   )
+
+# master_proj <- master_proj |>
+#   mutate(
+#     hover_label = paste0(
+#       "<b>", county, " County</b><br>",
+#       "Maternal Deaths: ", ifelse(is.na(Count), "N/A", comma(Count)), "<br>",
+#       "Population: ", ifelse(is.na(population), "N/A", comma(population))
+#     )
+#   )
+
+# plot_ly(
+#   data = master_proj,
+#   split = ~county,
+#   color = ~Count,
+#   text = ~paste0(
+#     "<b>", county, " County</b><br>",
+#     "Maternal Deaths: ", ifelse(is.na(Count), "N/A", comma(Count)), "<br>",
+#     "Population: ", ifelse(is.na(population), "N/A", comma(population))
+#   ),
+#   hoverinfo = "text",
+#   hoveron = "fills",
+#   span = I(0.5),
+#   stroke = I("black"),
+#   showlegend = FALSE
+# ) |>
+#   colorbar(title = "Count") |>
+#   layout(title = "Maternal Deaths by County — 2024") 
+
+```
 
 
 ```{r}
