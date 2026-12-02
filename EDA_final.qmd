@@ -50,28 +50,41 @@ Inital Maps
 Count of reproductive care providers by county in FL
 
 ```{r}
-# counting number of providers 
+
 counts_df <- florida_providers_df |>
   count(county, name = "n")
 
-
-# getting FL boundaries and saving as an sf object 
-fl_counties <- counties(state = "FL", cb = TRUE, class = "sf")
-fl_counties
-
-# joining counts to map shapes
 map_data <- fl_counties |>
   left_join(counts_df, by = c("NAME" = "county"))
 
+map_data <- fl_counties |>
+  mutate(join_name = toupper(trimws(NAME))) |>
+  left_join(
+    counts_df |>
+      mutate(join_name = toupper(trimws(gsub(" county$", "", county, ignore.case = TRUE)))),
+    by = "join_name"
+  ) |>
+  mutate(
+    hover_label = paste0(
+      "<b>", NAME, " County</b><br>",
+      "Number of providers: ", ifelse(is.na(n), "N/A", comma(n))
+    )
+  )
 
-# plotting choropleth map
-ggplot(map_data) +
-  geom_sf(aes(fill = n), color = "white", linewidth = 0.2) +
-  scale_fill_viridis_c(option = "plasma", na.value = "grey90", name = "Count") +
-  theme_void() +
-  labs(title = "Provider Count by County")
+plot_ly(
+  data = map_data,
+  split = ~NAME,
+  color = ~n,
+  text = ~hover_label,
+  hoverinfo = "text",
+  hoveron = "fills",
+  span = I(0.5),
+  stroke = I("black"),
+  showlegend = FALSE
+) |>
+  colorbar(title = "Count") |>
+  layout(title = "Provider count by County")
 
-counts_df
 ```
 
 Maternal mortality count by county in FL - 2024
@@ -107,12 +120,11 @@ plot_ly(
   hoverinfo = "text",
   hoveron = "fills",
   span = I(0.5),
-  stroke = I("white"),
+  stroke = I("black"),
   showlegend = FALSE
 ) |>
   colorbar(title = "Count") |>
   layout(title = "Maternal Deaths by County — 2024")
-
 ```
 
 
@@ -120,7 +132,7 @@ plot_ly(
 
 Population by county FL
 
-INTERACTIVE GRAPH - update all 
+
 ```{r}
 
 map_data <- fl_counties |>
@@ -152,6 +164,8 @@ ggplotly(p, tooltip = "text") |>
   style(hoveron = "fills")
 
 ```
+
+
 first order questions: 
 
 Is there a relationship between proximity to a reproductive care facility and maternal mortality, controlling for population size?
@@ -307,7 +321,7 @@ dist_km          0.00208185  0.00081411  2.5572  0.01055
 log(population)  0.00946860  0.04500815  0.2104  0.83337
 
 
-Within the subset of counties at least 50 km away from a reproductive care facility, distance to care (dist_km) had a statistically significant (p =0.01055) relationship with maternal mortality counts.
+Within the subset of counties at least 50 km away from a reproductive care facility, distance to care (dist_km) had a statistically significant (p = 0.01055) relationship with maternal mortality counts.
 
 
 
